@@ -14,14 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AnnouncementItem
 import com.example.data.model.MatchItem
+import com.example.data.model.SportChannel
 import com.example.data.model.VexoraLeagues
 import com.example.data.model.VexoraSection
 import com.example.data.util.DateTimeHelper
@@ -48,6 +48,7 @@ import com.example.ui.VexoraUiState
 import com.example.ui.components.CountryFlagPill
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.HeroFeaturedCard
+import com.example.ui.components.LiveChannelMiniCard
 import com.example.ui.components.LivePulseDot
 import com.example.ui.components.MatchCard
 import com.example.ui.components.SectionHeader
@@ -70,7 +71,8 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onNavigate: (VexoraSection) -> Unit,
     onSelectCountry: (String?) -> Unit,
-    onOpenLeague: (com.example.data.model.LeagueInfo) -> Unit,
+    onMatchDetail: (MatchItem) -> Unit,
+    onPlayChannel: (SportChannel) -> Unit,
     onToggleFavorite: (MatchItem) -> Unit,
     onToggleReminder: (MatchItem) -> Unit,
     modifier: Modifier = Modifier,
@@ -80,6 +82,7 @@ fun HomeScreen(
     val liveCount = state.liveMatches.size
     val todayList = filteredMatches.take(8)
     val upcomingList = state.upcomingMatches.take(5)
+    val spotlightChannels = state.channels.filter { it.isEnabled }.take(8)
 
     LazyColumn(
         modifier = modifier
@@ -88,7 +91,7 @@ fun HomeScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        // Sync status micro-strip
+        // Ultra Pro Live Sync Ticker
         item {
             Row(
                 modifier = Modifier
@@ -141,12 +144,9 @@ fun HomeScreen(
             }
         }
 
-        // Admin Announcement Banner (if any)
         val topAnnouncement = state.announcements.firstOrNull()
         if (topAnnouncement != null) {
-            item {
-                AnnouncementBanner(topAnnouncement)
-            }
+            item { AnnouncementBanner(topAnnouncement) }
         }
 
         // Hero Featured Match
@@ -161,11 +161,12 @@ fun HomeScreen(
                     onToggleFavorite = { onToggleFavorite(featured) },
                     onToggleReminder = { onToggleReminder(featured) },
                     onWatchChannels = { onNavigate(VexoraSection.CHANNELS) },
+                    onOpenDetail = { onMatchDetail(featured) },
                 )
             }
         }
 
-        // Quick Stats / Shortcuts Strip
+        // Quick Stats Strip
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -198,6 +199,28 @@ fun HomeScreen(
             }
         }
 
+        // Live Sports Channels Carousel (one-tap ExoPlayer zap!)
+        if (spotlightChannels.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        title = "Canales en vivo",
+                        subtitle = "Solo deportes · IPTV-ORG",
+                        actionLabel = "Ver todos",
+                        onActionClick = { onNavigate(VexoraSection.CHANNELS) },
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(spotlightChannels, key = { "home_ch_${it.id}" }) { ch ->
+                            LiveChannelMiniCard(
+                                channel = ch,
+                                onClick = { onPlayChannel(ch) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Countries & Competitions Flags Strip
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -206,9 +229,7 @@ fun HomeScreen(
                     actionLabel = "Ver todas",
                     onActionClick = { onNavigate(VexoraSection.LEAGUES) },
                 )
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         CountryFlagPill(
                             flagEmoji = "\u26BD",
@@ -278,12 +299,11 @@ fun HomeScreen(
                     isReminded = state.reminderIds.contains(match.id),
                     onToggleFavorite = { onToggleFavorite(match) },
                     onToggleReminder = { onToggleReminder(match) },
-                    onClick = { onOpenLeague(VexoraLeagues.byCode(match.leagueCode)) },
+                    onClick = { onMatchDetail(match) },
                 )
             }
         }
 
-        // Próximos encuentros
         if (upcomingList.isNotEmpty() && state.selectedCountryFilter == null) {
             item {
                 SectionHeader(
@@ -300,7 +320,7 @@ fun HomeScreen(
                     isReminded = state.reminderIds.contains(match.id),
                     onToggleFavorite = { onToggleFavorite(match) },
                     onToggleReminder = { onToggleReminder(match) },
-                    onClick = { onOpenLeague(VexoraLeagues.byCode(match.leagueCode)) },
+                    onClick = { onMatchDetail(match) },
                 )
             }
         }

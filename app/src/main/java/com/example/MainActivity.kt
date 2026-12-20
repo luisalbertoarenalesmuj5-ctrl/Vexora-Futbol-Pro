@@ -76,8 +76,10 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -86,10 +88,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.model.MatchItem
+import com.example.data.model.VexoraLeagues
 import com.example.data.model.VexoraSection
 import com.example.ui.VexoraUiState
 import com.example.ui.VexoraViewModel
 import com.example.ui.components.LivePulseDot
+import com.example.ui.components.MatchDetailSheet
 import com.example.ui.components.VexoraLogoBadge
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.AdminScreen
@@ -166,6 +171,7 @@ fun VexoraAppRoot(vm: VexoraViewModel = viewModel()) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    var selectedMatchForDetail by remember { mutableStateOf<MatchItem?>(null) }
 
     LaunchedEffect(Unit) {
         vm.snackbarEvents.collect { msg ->
@@ -381,7 +387,8 @@ fun VexoraAppRoot(vm: VexoraViewModel = viewModel()) {
                                     onRefresh = { vm.refreshAllMatches(true) },
                                     onNavigate = vm::navigateTo,
                                     onSelectCountry = vm::selectCountryFilter,
-                                    onOpenLeague = vm::openLeagueDetail,
+                                    onMatchDetail = { selectedMatchForDetail = it },
+                                    onPlayChannel = vm::openPlayer,
                                     onToggleFavorite = vm::toggleMatchFavorite,
                                     onToggleReminder = vm::toggleReminder,
                                 )
@@ -497,6 +504,8 @@ fun VexoraAppRoot(vm: VexoraViewModel = viewModel()) {
                                     if (channel != null) {
                                         PlayerScreen(
                                             channel = channel,
+                                            allChannels = state.channels,
+                                            onSelectChannel = vm::openPlayer,
                                             onBack = vm::navigateBack,
                                         )
                                     }
@@ -507,6 +516,27 @@ fun VexoraAppRoot(vm: VexoraViewModel = viewModel()) {
                 }
             }
         }
+    }
+
+    val detailMatch = selectedMatchForDetail
+    if (detailMatch != null) {
+        MatchDetailSheet(
+            match = detailMatch,
+            timezoneId = state.settings.timezoneId,
+            isFavorite = state.favoriteKeys.contains("match_${detailMatch.id}"),
+            isReminded = state.reminderIds.contains(detailMatch.id),
+            onDismiss = { selectedMatchForDetail = null },
+            onToggleFavorite = { vm.toggleMatchFavorite(detailMatch) },
+            onToggleReminder = { vm.toggleReminder(detailMatch) },
+            onOpenLeague = {
+                selectedMatchForDetail = null
+                vm.openLeagueDetail(VexoraLeagues.byCode(detailMatch.leagueCode))
+            },
+            onWatchChannels = {
+                selectedMatchForDetail = null
+                vm.navigateTo(VexoraSection.CHANNELS)
+            },
+        )
     }
 }
 

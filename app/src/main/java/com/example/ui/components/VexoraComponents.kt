@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,27 +26,39 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stadium
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -59,6 +72,7 @@ import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.data.model.MatchItem
 import com.example.data.model.MatchStatus
+import com.example.data.model.SportChannel
 import com.example.data.util.DateTimeHelper
 import com.example.ui.theme.BroadcastWhite
 import com.example.ui.theme.CarbonSurface
@@ -91,7 +105,7 @@ fun VexoraLogoBadge(
             modifier = Modifier
                 .size(size)
                 .clip(RoundedCornerShape(10.dp))
-                .border(1.dp, NeonGreen.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                .border(1.dp, NeonGreen.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                 .background(ObsidianBlack),
             contentAlignment = Alignment.Center,
         ) {
@@ -109,16 +123,20 @@ fun VexoraLogoBadge(
                         text = "VEXORA",
                         fontFamily = DisplayFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = if (compact) 20.sp else 24.sp,
-                        letterSpacing = 1.2.sp,
+                        fontSize = if (compact) 21.sp else 25.sp,
+                        letterSpacing = 1.4.sp,
                         color = BroadcastWhite,
                     )
                     Spacer(Modifier.width(5.dp))
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(NeonGreen)
-                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(NeonGreen, Color(0xFF00D66C)),
+                                ),
+                            )
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
                     ) {
                         Text(
                             text = "PRO",
@@ -126,16 +144,16 @@ fun VexoraLogoBadge(
                             fontWeight = FontWeight.Bold,
                             fontSize = 9.sp,
                             color = ObsidianBlack,
-                            letterSpacing = 0.5.sp,
+                            letterSpacing = 0.6.sp,
                         )
                     }
                 }
                 if (!compact) {
                     Text(
-                        text = "FUTBOL EN DIRECTO",
+                        text = "ULTRA BROADCAST",
                         fontFamily = MonoFontFamily,
                         fontSize = 9.sp,
-                        letterSpacing = 1.6.sp,
+                        letterSpacing = 1.8.sp,
                         color = NeonGreen,
                     )
                 }
@@ -155,7 +173,7 @@ fun LivePulseDot(
         initialValue = 1f,
         targetValue = 0.25f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 750),
+            animation = tween(durationMillis = 700),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "pulse_alpha",
@@ -176,7 +194,7 @@ fun LiveStatusPill(
     modifier: Modifier = Modifier,
 ) {
     val bg = if (isLive) LiveRedSoft else PitchSurfaceHigh
-    val borderColor = if (isLive) LiveRed.copy(alpha = 0.7f) else PitchBorder
+    val borderColor = if (isLive) LiveRed.copy(alpha = 0.75f) else PitchBorder
     val fg = if (isLive) LiveRed else SlateWhite
 
     Row(
@@ -205,6 +223,7 @@ fun TeamCrest(
     name: String,
     logoUrl: String?,
     size: Dp = 36.dp,
+    glow: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val initials = name.split(" ")
@@ -217,8 +236,15 @@ fun TeamCrest(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(PitchSurfaceHigh)
-            .border(1.dp, PitchBorder, CircleShape),
+            .background(
+                if (glow) Brush.radialGradient(listOf(NeonGreenSoft, PitchSurfaceHigh))
+                else Brush.radialGradient(listOf(PitchSurfaceHigh, CarbonSurface)),
+            )
+            .border(
+                width = if (glow) 1.5.dp else 1.dp,
+                color = if (glow) NeonGreen.copy(alpha = 0.6f) else PitchBorder,
+                shape = CircleShape,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (!logoUrl.isNullOrBlank()) {
@@ -268,10 +294,12 @@ fun SectionHeader(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     modifier = Modifier
-                        .width(3.dp)
+                        .width(3.5.dp)
                         .height(18.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(NeonGreen),
+                        .background(
+                            Brush.verticalGradient(listOf(NeonGreen, Color(0xFF00B85A))),
+                        ),
                 )
                 Text(
                     text = title.uppercase(),
@@ -284,7 +312,7 @@ fun SectionHeader(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedAsh,
-                    modifier = Modifier.padding(start = 11.dp, top = 2.dp),
+                    modifier = Modifier.padding(start = 12.dp, top = 2.dp),
                 )
             }
         }
@@ -314,16 +342,22 @@ fun HeroFeaturedCard(
     onToggleFavorite: () -> Unit,
     onToggleReminder: () -> Unit,
     onWatchChannels: () -> Unit,
+    onOpenDetail: () -> Unit = onWatchChannels,
     modifier: Modifier = Modifier,
 ) {
+    val isLive = match.status == MatchStatus.LIVE
+    val homeNum = match.homeScore?.toIntOrNull()
+    val awayNum = match.awayScore?.toIntOrNull()
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .clickable(onClick = onOpenDetail)
             .testTag("hero_featured_card"),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(26.dp),
         border = BorderStroke(
             width = 1.dp,
-            color = if (match.status == MatchStatus.LIVE) NeonGreen.copy(alpha = 0.65f) else PitchBorder,
+            color = if (isLive) NeonGreen.copy(alpha = 0.8f) else PitchBorder,
         ),
         color = CarbonSurface,
     ) {
@@ -333,7 +367,7 @@ fun HeroFeaturedCard(
                 contentDescription = "Estadio destacado",
                 modifier = Modifier.matchParentSize(),
                 contentScale = ContentScale.Crop,
-                alpha = 0.48f,
+                alpha = 0.52f,
             )
             Box(
                 modifier = Modifier
@@ -341,12 +375,24 @@ fun HeroFeaturedCard(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                ObsidianBlack.copy(alpha = 0.55f),
-                                ObsidianBlack.copy(alpha = 0.88f),
-                                ObsidianBlack.copy(alpha = 0.96f),
+                                ObsidianBlack.copy(alpha = 0.45f),
+                                ObsidianBlack.copy(alpha = 0.84f),
+                                ObsidianBlack.copy(alpha = 0.97f),
                             ),
                         ),
-                    ),
+                    )
+                    .drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    NeonGreen.copy(alpha = if (isLive) 0.18f else 0.10f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.5f, size.height * 0.35f),
+                                radius = size.width * 0.55f,
+                            ),
+                        )
+                    },
             )
 
             Column(
@@ -383,11 +429,11 @@ fun HeroFeaturedCard(
                             MatchStatus.POSTPONED -> "POST."
                             MatchStatus.UPCOMING -> DateTimeHelper.formatMatchDateShort(match.startTimeEpochMs, timezoneId).uppercase()
                         },
-                        isLive = match.status == MatchStatus.LIVE,
+                        isLive = isLive,
                     )
                 }
 
-                // Scoreline
+                // Cinematic Scoreboard
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -398,7 +444,7 @@ fun HeroFeaturedCard(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        TeamCrest(name = match.homeTeam, logoUrl = match.homeLogo, size = 50.dp)
+                        TeamCrest(name = match.homeTeam, logoUrl = match.homeLogo, size = 56.dp, glow = isLive)
                         Text(
                             text = match.homeShort,
                             style = MaterialTheme.typography.titleMedium,
@@ -418,15 +464,15 @@ fun HeroFeaturedCard(
                                 text = DateTimeHelper.formatMatchTime(match.startTimeEpochMs, timezoneId),
                                 fontFamily = DisplayFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 40.sp,
+                                fontSize = 44.sp,
                                 color = NeonGreen,
                             )
                             Text(
                                 text = "HORA LOCAL",
                                 fontFamily = MonoFontFamily,
-                                fontSize = 10.sp,
-                                color = MutedAsh,
-                                letterSpacing = 1.sp,
+                                fontSize = 9.sp,
+                                color = SlateWhite,
+                                letterSpacing = 1.2.sp,
                             )
                         } else {
                             Row(
@@ -437,28 +483,28 @@ fun HeroFeaturedCard(
                                     text = match.homeScore ?: "-",
                                     fontFamily = DisplayFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 46.sp,
-                                    color = BroadcastWhite,
+                                    fontSize = 52.sp,
+                                    color = if (homeNum != null && awayNum != null && homeNum < awayNum) SlateWhite else BroadcastWhite,
                                 )
                                 Text(
                                     text = ":",
                                     fontFamily = DisplayFontFamily,
-                                    fontSize = 34.sp,
+                                    fontSize = 36.sp,
                                     color = NeonGreen,
                                 )
                                 Text(
                                     text = match.awayScore ?: "-",
                                     fontFamily = DisplayFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 46.sp,
-                                    color = BroadcastWhite,
+                                    fontSize = 52.sp,
+                                    color = if (homeNum != null && awayNum != null && awayNum < homeNum) SlateWhite else BroadcastWhite,
                                 )
                             }
                             Text(
                                 text = match.statusDetail,
                                 fontFamily = MonoFontFamily,
                                 fontSize = 10.sp,
-                                color = SlateWhite,
+                                color = if (isLive) NeonGreen else SlateWhite,
                             )
                         }
                     }
@@ -468,7 +514,7 @@ fun HeroFeaturedCard(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        TeamCrest(name = match.awayTeam, logoUrl = match.awayLogo, size = 50.dp)
+                        TeamCrest(name = match.awayTeam, logoUrl = match.awayLogo, size = 56.dp, glow = isLive)
                         Text(
                             text = match.awayShort,
                             style = MaterialTheme.typography.titleMedium,
@@ -480,37 +526,68 @@ fun HeroFeaturedCard(
                     }
                 }
 
-                // Footer action strip
+                // Venue + broadcast micro line
+                if (!match.venue.isNullOrBlank() || match.broadcasts.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = buildString {
+                                if (!match.venue.isNullOrBlank()) append(match.venue)
+                                if (!match.venue.isNullOrBlank() && match.broadcasts.isNotEmpty()) append("  •  ")
+                                if (match.broadcasts.isNotEmpty()) append(match.broadcasts.joinToString(" · "))
+                            },
+                            fontFamily = MonoFontFamily,
+                            fontSize = 10.sp,
+                            color = MutedAsh,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                // Action Bar
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Button(
-                        onClick = onWatchChannels,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = NeonGreen,
-                            contentColor = ObsidianBlack,
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("hero_watch_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = "Ver canales autorizados",
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "CANALES",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onWatchChannels,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = NeonGreen,
+                                contentColor = ObsidianBlack,
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("hero_watch_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = "Ver canales en vivo",
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(text = "EN VIVO", style = MaterialTheme.typography.labelLarge)
+                        }
+
+                        OutlinedButton(
+                            onClick = onOpenDetail,
+                            border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.45f)),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.height(48.dp),
+                        ) {
+                            Text(text = "DETALLE", style = MaterialTheme.typography.labelLarge, color = BroadcastWhite)
+                        }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row {
                         IconButton(
                             onClick = onToggleReminder,
                             modifier = Modifier.testTag("hero_remind_button"),
@@ -550,6 +627,10 @@ fun MatchCard(
     modifier: Modifier = Modifier,
 ) {
     val isLive = match.status == MatchStatus.LIVE
+    val homeNum = match.homeScore?.toIntOrNull()
+    val awayNum = match.awayScore?.toIntOrNull()
+    val homeWinning = homeNum != null && awayNum != null && homeNum > awayNum
+    val awayWinning = homeNum != null && awayNum != null && awayNum > homeNum
 
     Surface(
         modifier = modifier
@@ -560,176 +641,470 @@ fun MatchCard(
         color = PitchSurfaceElevated,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isLive) NeonGreen.copy(alpha = 0.45f) else PitchBorder,
+            color = if (isLive) NeonGreen.copy(alpha = 0.55f) else PitchBorder,
         ),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Top bar: Flag + League + Status pill
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(text = match.flagEmoji, fontSize = 14.sp)
-                    Text(
-                        text = match.leagueName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SlateWhite,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                LiveStatusPill(
-                    label = when (match.status) {
-                        MatchStatus.LIVE -> match.displayClock.ifBlank { "EN VIVO" }
-                        MatchStatus.FINISHED -> "FT"
-                        MatchStatus.POSTPONED -> "POST."
-                        MatchStatus.UPCOMING -> DateTimeHelper.formatMatchDateShort(match.startTimeEpochMs, timezoneId)
-                    },
-                    isLive = isLive,
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Left neon rail for live matches
+            if (isLive) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .background(
+                            Brush.verticalGradient(listOf(LiveRed, NeonGreen)),
+                        ),
                 )
             }
 
-            // Teams + Score / Kickoff
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = if (isLive) 16.dp else 14.dp,
+                        end = 14.dp,
+                        top = 12.dp,
+                        bottom = 8.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Home
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                // Header: Flag + League + Status
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TeamCrest(name = match.homeTeam, logoUrl = match.homeLogo, size = 30.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(text = match.flagEmoji, fontSize = 14.sp)
                         Text(
-                            text = match.homeTeam,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = BroadcastWhite,
+                            text = match.leagueName,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = SlateWhite,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TeamCrest(name = match.awayTeam, logoUrl = match.awayLogo, size = 30.dp)
-                        Text(
-                            text = match.awayTeam,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = BroadcastWhite,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    LiveStatusPill(
+                        label = when (match.status) {
+                            MatchStatus.LIVE -> match.displayClock.ifBlank { "EN VIVO" }
+                            MatchStatus.FINISHED -> "FT"
+                            MatchStatus.POSTPONED -> "POST."
+                            MatchStatus.UPCOMING -> DateTimeHelper.formatMatchDateShort(match.startTimeEpochMs, timezoneId)
+                        },
+                        isLive = isLive,
+                    )
                 }
 
-                Spacer(Modifier.width(10.dp))
-
-                // Score or Time Column
-                if (match.status == MatchStatus.UPCOMING) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(NeonGreenSoft)
-                            .border(1.dp, NeonGreen.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
+                // Teams + Score / Kickoff
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TeamCrest(name = match.homeTeam, logoUrl = match.homeLogo, size = 30.dp)
                             Text(
-                                text = DateTimeHelper.formatMatchTime(match.startTimeEpochMs, timezoneId),
-                                fontFamily = MonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = NeonGreen,
+                                text = match.homeTeam,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = if (awayWinning) FontWeight.Normal else FontWeight.SemiBold,
+                                color = if (awayWinning) SlateWhite else BroadcastWhite,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TeamCrest(name = match.awayTeam, logoUrl = match.awayLogo, size = 30.dp)
                             Text(
-                                text = "LOCAL",
-                                fontFamily = MonoFontFamily,
-                                fontSize = 9.sp,
-                                color = SlateWhite,
+                                text = match.awayTeam,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = if (homeWinning) FontWeight.Normal else FontWeight.SemiBold,
+                                color = if (homeWinning) SlateWhite else BroadcastWhite,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
-                } else {
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(end = 6.dp),
-                    ) {
-                        Text(
-                            text = match.homeScore ?: "0",
-                            fontFamily = DisplayFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 26.sp,
-                            color = if (isLive) NeonGreen else BroadcastWhite,
-                        )
-                        Text(
-                            text = match.awayScore ?: "0",
-                            fontFamily = DisplayFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 26.sp,
-                            color = if (isLive) NeonGreen else BroadcastWhite,
-                        )
+
+                    Spacer(Modifier.width(10.dp))
+
+                    if (match.status == MatchStatus.UPCOMING) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(NeonGreenSoft)
+                                .border(1.dp, NeonGreen.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = DateTimeHelper.formatMatchTime(match.startTimeEpochMs, timezoneId),
+                                    fontFamily = MonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = NeonGreen,
+                                )
+                                Text(
+                                    text = "LOCAL",
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 9.sp,
+                                    color = SlateWhite,
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(end = 4.dp),
+                        ) {
+                            Text(
+                                text = match.homeScore ?: "0",
+                                fontFamily = DisplayFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 27.sp,
+                                color = when {
+                                    isLive && homeWinning -> NeonGreen
+                                    awayWinning -> MutedAsh
+                                    else -> BroadcastWhite
+                                },
+                            )
+                            Text(
+                                text = match.awayScore ?: "0",
+                                fontFamily = DisplayFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 27.sp,
+                                color = when {
+                                    isLive && awayWinning -> NeonGreen
+                                    homeWinning -> MutedAsh
+                                    else -> BroadcastWhite
+                                },
+                            )
+                        }
                     }
                 }
-            }
 
-            // Bottom subtle meta + actions
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        width = 0.dp,
-                        color = Color.Transparent,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = buildString {
-                        if (match.broadcasts.isNotEmpty()) append(match.broadcasts.joinToString(" · "))
-                        else if (!match.venue.isNullOrBlank()) append(match.venue)
-                        else append(match.countryName)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MutedAsh,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (match.status == MatchStatus.UPCOMING) {
-                        IconButton(onClick = onToggleReminder) {
+                HorizontalDivider(color = PitchBorder.copy(alpha = 0.6f), thickness = 0.5.dp)
+
+                // Footer meta + actions
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        if (match.broadcasts.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(PitchSurfaceHigh)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = match.broadcasts.first(),
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 9.sp,
+                                    color = NeonGreen,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        Text(
+                            text = match.venue ?: match.countryName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedAsh,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (match.status == MatchStatus.UPCOMING) {
+                            IconButton(onClick = onToggleReminder) {
+                                Icon(
+                                    imageVector = if (isReminded) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
+                                    contentDescription = if (isReminded) "Quitar recordatorio" else "Recordar partido",
+                                    tint = if (isReminded) NeonGreen else MutedAsh,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        IconButton(onClick = onToggleFavorite) {
                             Icon(
-                                imageVector = if (isReminded) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
-                                contentDescription = if (isReminded) "Quitar recordatorio" else "Recordar partido",
-                                tint = if (isReminded) NeonGreen else MutedAsh,
+                                imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                contentDescription = if (isFavorite) "Quitar favorito" else "Añadir favorito",
+                                tint = if (isFavorite) NeonGreen else MutedAsh,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
                     }
-                    IconButton(onClick = onToggleFavorite) {
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                            contentDescription = if (isFavorite) "Quitar favorito" else "Añadir favorito",
-                            tint = if (isFavorite) NeonGreen else MutedAsh,
-                            modifier = Modifier.size(20.dp),
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LiveChannelMiniCard(
+    channel: SportChannel,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .width(156.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = PitchSurfaceElevated,
+        border = BorderStroke(1.dp, PitchBorder),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(PitchSurfaceHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (!channel.logoUrl.isNullOrBlank()) {
+                        SubcomposeAsyncImage(
+                            model = channel.logoUrl,
+                            contentDescription = channel.name,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(5.dp),
+                            contentScale = ContentScale.Fit,
+                            error = {
+                                Icon(Icons.Filled.LiveTv, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(18.dp))
+                            },
                         )
+                    } else {
+                        Icon(Icons.Filled.LiveTv, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(18.dp))
+                    }
+                }
+                LiveStatusPill(label = "HD", isLive = true)
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = channel.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = BroadcastWhite,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = channel.groupTitle,
+                    fontFamily = MonoFontFamily,
+                    fontSize = 9.sp,
+                    color = NeonGreen,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MatchDetailSheet(
+    match: MatchItem,
+    timezoneId: String,
+    isFavorite: Boolean,
+    isReminded: Boolean,
+    onDismiss: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onToggleReminder: () -> Unit,
+    onOpenLeague: () -> Unit,
+    onWatchChannels: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isLive = match.status == MatchStatus.LIVE
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = CarbonSurface,
+        contentColor = BroadcastWhite,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(match.flagEmoji, fontSize = 18.sp)
+                    Text(match.leagueName, style = MaterialTheme.typography.titleSmall, color = NeonGreen)
+                }
+                LiveStatusPill(
+                    label = if (isLive) match.displayClock.ifBlank { "EN VIVO" } else match.statusDetail,
+                    isLive = isLive,
+                )
+            }
+
+            // Big scoreboard
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = PitchSurfaceElevated,
+                border = BorderStroke(1.dp, if (isLive) NeonGreen.copy(alpha = 0.5f) else PitchBorder),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TeamCrest(name = match.homeTeam, logoUrl = match.homeLogo, size = 56.dp, glow = isLive)
+                        Text(match.homeTeam, style = MaterialTheme.typography.titleSmall, color = BroadcastWhite, textAlign = TextAlign.Center, maxLines = 2)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        if (match.status == MatchStatus.UPCOMING) {
+                            Text(
+                                text = DateTimeHelper.formatMatchTime(match.startTimeEpochMs, timezoneId),
+                                fontFamily = DisplayFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 38.sp,
+                                color = NeonGreen,
+                            )
+                            Text(
+                                text = DateTimeHelper.formatMatchDateShort(match.startTimeEpochMs, timezoneId),
+                                fontFamily = MonoFontFamily,
+                                fontSize = 10.sp,
+                                color = SlateWhite,
+                            )
+                        } else {
+                            Text(
+                                text = "${match.homeScore ?: "0"} - ${match.awayScore ?: "0"}",
+                                fontFamily = DisplayFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 44.sp,
+                                color = if (isLive) NeonGreen else BroadcastWhite,
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TeamCrest(name = match.awayTeam, logoUrl = match.awayLogo, size = 56.dp, glow = isLive)
+                        Text(match.awayTeam, style = MaterialTheme.typography.titleSmall, color = BroadcastWhite, textAlign = TextAlign.Center, maxLines = 2)
                     }
                 }
             }
+
+            // Match details metadata grid
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DetailInfoRow(Icons.Outlined.Schedule, "Horario local", "${DateTimeHelper.formatMatchDateShort(match.startTimeEpochMs, timezoneId)} • ${DateTimeHelper.formatMatchTime(match.startTimeEpochMs, timezoneId)} (${DateTimeHelper.resolveTimeZone(timezoneId).id})")
+                DetailInfoRow(Icons.Filled.Stadium, "Estadio", match.venue ?: "Por confirmar")
+                DetailInfoRow(Icons.Filled.EmojiEvents, "Competición", "${match.leagueName} (${match.countryName})")
+                if (match.broadcasts.isNotEmpty()) {
+                    DetailInfoRow(Icons.Filled.LiveTv, "TV oficial", match.broadcasts.joinToString(" · "))
+                }
+            }
+
+            // Actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Button(
+                    onClick = {
+                        onDismiss()
+                        onWatchChannels()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonGreen, contentColor = ObsidianBlack),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("VER CANALES", style = MaterialTheme.typography.labelLarge)
+                }
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenLeague()
+                    },
+                    border = BorderStroke(1.dp, PitchBorder),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.height(50.dp),
+                ) {
+                    Text("LIGA", style = MaterialTheme.typography.labelLarge, color = BroadcastWhite)
+                }
+                IconButton(onClick = onToggleReminder) {
+                    Icon(
+                        imageVector = if (isReminded) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
+                        contentDescription = "Recordatorio",
+                        tint = if (isReminded) NeonGreen else SlateWhite,
+                    )
+                }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        contentDescription = "Favorito",
+                        tint = if (isFavorite) NeonGreen else SlateWhite,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailInfoRow(icon: ImageVector, label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(PitchSurfaceHigh)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(18.dp))
+        Column {
+            Text(label.uppercase(), fontFamily = MonoFontFamily, fontSize = 9.sp, color = MutedAsh)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = BroadcastWhite)
         }
     }
 }

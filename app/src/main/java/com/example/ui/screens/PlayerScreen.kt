@@ -4,12 +4,18 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.view.WindowManager
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -19,13 +25,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -40,7 +50,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,22 +71,29 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.data.model.SportChannel
+import com.example.ui.components.LiveStatusPill
+import com.example.ui.components.SectionHeader
 import com.example.ui.theme.BroadcastWhite
 import com.example.ui.theme.LiveRed
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.MutedAsh
 import com.example.ui.theme.NeonGreen
+import com.example.ui.theme.NeonGreenSoft
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PitchBorder
 import com.example.ui.theme.PitchSurfaceElevated
 import com.example.ui.theme.SlateWhite
+import kotlinx.coroutines.delay
 
 @OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
     channel: SportChannel,
+    allChannels: List<SportChannel> = emptyList(),
+    onSelectChannel: (SportChannel) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -83,13 +102,38 @@ fun PlayerScreen(
     var isBuffering by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(true) }
     var isMuted by remember { mutableStateOf(false) }
+    var showControls by remember { mutableStateOf(true) }
+    var resizeModeIndex by remember { mutableIntStateOf(0) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val resizeModes = listOf(
+        AspectRatioFrameLayout.RESIZE_MODE_FIT to "Ajustar",
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Zoom",
+        AspectRatioFrameLayout.RESIZE_MODE_FILL to "Llenar",
+    )
 
     val exoPlayer = remember(channel.streamUrl) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(channel.streamUrl))
             playWhenReady = true
             prepare()
+        }
+    }
+
+    // Keep screen awake during playback
+    DisposableEffect(context) {
+        val window = context.findHostActivity()?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    // Auto-hide controls after 3.5 seconds while playing
+    LaunchedEffect(showControls, isPlaying, errorMessage) {
+        if (showControls && isPlaying && errorMessage == null) {
+            delay(3500L)
+            showControls = false
         }
     }
 
@@ -108,7 +152,8 @@ fun PlayerScreen(
 
             override fun onPlayerError(error: PlaybackException) {
                 isBuffering = false
-                errorMessage = "No se pudo reproducir la señal autorizada (${error.errorCodeName}). Verifica que el enlace HLS/MP4 esté activo."
+                showControls = true
+                errorMessage = "Señal no disponible temporalmente (${error.errorCodeName}). Cambia a otro canal deportivo o reintenta."
             }
         }
         exoPlayer.addListener(listener)
@@ -128,6 +173,10 @@ fun PlayerScreen(
         } else {
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
+    }
+
+    val otherChannels = remember(allChannels, channel.id) {
+        allChannels.filter { it.isEnabled && it.streamUrl != channel.streamUrl }.take(25)
     }
 
     Column(
@@ -158,41 +207,44 @@ fun PlayerScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "REPRODUCTOR NATIVO • ${channel.groupTitle.uppercase()}",
+                        text = "REPRODUCTOR PRO • ${channel.groupTitle.uppercase()}",
                         fontFamily = MonoFontFamily,
                         fontSize = 10.sp,
                         color = NeonGreen,
                     )
                 }
+                LiveStatusPill(label = "EN VIVO", isLive = true)
             }
         }
 
         // Video viewport
         Box(
-            modifier = if (isFullscreen) {
+            modifier = (if (isFullscreen) {
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .background(ObsidianBlack)
             } else {
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(ObsidianBlack)
-            },
+                    .clip(RoundedCornerShape(20.dp))
+            })
+                .background(ObsidianBlack)
+                .clickable { showControls = !showControls },
             contentAlignment = Alignment.Center,
         ) {
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         useController = false
+                        resizeMode = resizeModes[resizeModeIndex].first
                         player = exoPlayer
                     }
                 },
                 update = { view ->
                     if (view.player != exoPlayer) view.player = exoPlayer
+                    view.resizeMode = resizeModes[resizeModeIndex].first
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -204,7 +256,7 @@ fun PlayerScreen(
                 ) {
                     CircularProgressIndicator(color = NeonGreen)
                     Text(
-                        text = "Conectando señal...",
+                        text = "Conectando señal HD...",
                         fontFamily = MonoFontFamily,
                         fontSize = 11.sp,
                         color = BroadcastWhite,
@@ -216,13 +268,13 @@ fun PlayerScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(ObsidianBlack.copy(alpha = 0.92f))
+                        .background(ObsidianBlack.copy(alpha = 0.93f))
                         .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        text = "ERROR DE TRANSMISIÓN",
+                        text = "SEÑAL NO DISPONIBLE",
                         style = MaterialTheme.typography.titleMedium,
                         color = LiveRed,
                     )
@@ -251,88 +303,134 @@ fun PlayerScreen(
                 }
             }
 
-            // Custom bottom control strip
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(ObsidianBlack.copy(alpha = 0.65f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            // Custom auto-hiding control bar
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showControls || errorMessage != null,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = {
-                            if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                        },
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (isPlaying) "Pausar" else "Reproducir",
-                            tint = NeonGreen,
-                        )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ObsidianBlack.copy(alpha = 0.72f))
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (isPlaying) "Pausar" else "Reproducir",
+                                tint = NeonGreen,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                isMuted = !isMuted
+                                exoPlayer.volume = if (isMuted) 0f else 1f
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = if (isMuted) "Activar audio" else "Silenciar",
+                                tint = BroadcastWhite,
+                            )
+                        }
                     }
-                    IconButton(
-                        onClick = {
-                            isMuted = !isMuted
-                            exoPlayer.volume = if (isMuted) 0f else 1f
-                        },
-                    ) {
-                        Icon(
-                            imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = if (isMuted) "Activar audio" else "Silenciar",
-                            tint = BroadcastWhite,
-                        )
-                    }
-                }
 
-                IconButton(onClick = ::toggleFullscreen) {
-                    Icon(
-                        imageVector = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                        contentDescription = if (isFullscreen) "Salir de pantalla completa" else "Pantalla completa",
-                        tint = BroadcastWhite,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AspectRatio,
+                                contentDescription = "Formato: ${resizeModes[resizeModeIndex].second}",
+                                tint = BroadcastWhite,
+                            )
+                        }
+                        IconButton(onClick = ::toggleFullscreen) {
+                            Icon(
+                                imageVector = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                                contentDescription = if (isFullscreen) "Salir de pantalla completa" else "Pantalla completa",
+                                tint = BroadcastWhite,
+                            )
+                        }
+                    }
                 }
             }
         }
 
         if (!isFullscreen) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .weight(1f),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = PitchSurfaceElevated,
-                    border = BorderStroke(1.dp, PitchBorder),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = NeonGreenSoft.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.4f)),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(
-                                imageVector = Icons.Filled.VerifiedUser,
-                                contentDescription = null,
-                                tint = NeonGreen,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text("Información de la señal", style = MaterialTheme.typography.titleSmall, color = BroadcastWhite)
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(channel.name, style = MaterialTheme.typography.titleSmall, color = BroadcastWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text = "${channel.sourceLabel} • Modo ${resizeModes[resizeModeIndex].second}",
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 10.sp,
+                                    color = SlateWhite,
+                                )
+                            }
                         }
-                        Text("Origen: ${channel.sourceLabel}", style = MaterialTheme.typography.bodySmall, color = SlateWhite)
-                        Text("Categoría: ${channel.groupTitle}", style = MaterialTheme.typography.bodySmall, color = SlateWhite)
-                        Text(
-                            text = "URL: ${channel.streamUrl}",
-                            fontFamily = MonoFontFamily,
-                            fontSize = 10.sp,
-                            color = MutedAsh,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                    }
+                }
+
+                if (otherChannels.isNotEmpty()) {
+                    item {
+                        SectionHeader(
+                            title = "Cambiar canal",
+                            subtitle = "Zapping rápido entre señales deportivas",
                         )
+                    }
+                    items(otherChannels, key = { "zap_${it.id}" }) { nextCh ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectChannel(nextCh) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = PitchSurfaceElevated,
+                            border = BorderStroke(1.dp, PitchBorder),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(Icons.Filled.LiveTv, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(20.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(nextCh.name, style = MaterialTheme.typography.titleSmall, color = BroadcastWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(nextCh.groupTitle, fontFamily = MonoFontFamily, fontSize = 10.sp, color = MutedAsh)
+                                }
+                                Icon(Icons.Filled.PlayArrow, contentDescription = "Reproducir", tint = NeonGreen, modifier = Modifier.size(20.dp))
+                            }
+                        }
                     }
                 }
             }
