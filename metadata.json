@@ -1,0 +1,6 @@
+{
+  "name": "Vexora Futbol",
+  "description": "Aplicación Android deportiva con agenda de fútbol, ligas, resultados en directo, canales autorizados M3U y panel seguro.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

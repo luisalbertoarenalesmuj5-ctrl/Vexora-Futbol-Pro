@@ -1,0 +1,113 @@
+name: Publish Debug APK Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "apk-distribution/app-debug.apk"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-apk:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APK_PATH: apk-distribution/app-debug.apk
+      CHECKSUM_PATH: apk-distribution/app-debug.apk.sha256
+      ASSET_NAME: app-debug.apk
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate existing APK and checksum
+        id: validate
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: $APK_PATH not found."
+            exit 1
+          fi
+
+          if [ ! -s "$APK_PATH" ]; then
+            echo "ERROR: $APK_PATH is empty."
+            exit 1
+          fi
+
+          if [ ! -f "$CHECKSUM_PATH" ]; then
+            echo "ERROR: $CHECKSUM_PATH not found."
+            exit 1
+          fi
+
+          unzip -tq "$APK_PATH"
+
+          EXPECTED_SHA=$(awk '{print $1}' "$CHECKSUM_PATH" | head -n 1 | tr '[:upper:]' '[:lower:]')
+          ACTUAL_SHA=$(sha256sum "$APK_PATH" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')
+
+          if [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
+            echo "ERROR: SHA-256 mismatch!"
+            echo "Expected: $EXPECTED_SHA"
+            echo "Actual:   $ACTUAL_SHA"
+            exit 1
+          fi
+
+          APK_SIZE_BYTES=$(stat -c '%s' "$APK_PATH")
+          APK_SIZE_HUMAN=$(du -h "$APK_PATH" | awk '{print $1}')
+          TAG_NAME="debug-apk-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+
+          echo "sha256=${ACTUAL_SHA}" >> "$GITHUB_OUTPUT"
+          echo "size_bytes=${APK_SIZE_BYTES}" >> "$GITHUB_OUTPUT"
+          echo "size_human=${APK_SIZE_HUMAN}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TAG_NAME="${{ steps.validate.outputs.tag_name }}"
+          ACTUAL_SHA="${{ steps.validate.outputs.sha256 }}"
+          APK_SIZE_HUMAN="${{ steps.validate.outputs.size_human }}"
+          APK_SIZE_BYTES="${{ steps.validate.outputs.size_bytes }}"
+
+          RELEASE_NOTES=$(cat <<EOF
+          Pre-compiled debug APK produced in Google AI Studio.
+
+          - **Asset**: \`${ASSET_NAME}\`
+          - **Size**: ${APK_SIZE_HUMAN} (${APK_SIZE_BYTES} bytes)
+          - **SHA-256**: \`${ACTUAL_SHA}\`
+          - **Tag**: \`${TAG_NAME}\`
+          EOF
+          )
+
+          gh release create "$TAG_NAME" "${APK_PATH}#${ASSET_NAME}" \
+            --title "Debug APK (${TAG_NAME})" \
+            --notes "$RELEASE_NOTES" \
+            --latest
+
+          RELEASE_URL=$(gh release view "$TAG_NAME" --json url --jq '.url')
+          DIRECT_URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/${ASSET_NAME}"
+
+          echo "release_url=${RELEASE_URL}" >> "$GITHUB_OUTPUT"
+          echo "direct_url=${DIRECT_URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Write job summary
+        shell: bash
+        run: |
+          {
+            echo "## APK Release Published"
+            echo ""
+            echo "- **Release Tag:** \`${{ steps.validate.outputs.tag_name }}\`"
+            echo "- **APK Size:** ${{ steps.validate.outputs.size_human }} (${{ steps.validate.outputs.size_bytes }} bytes)"
+            echo "- **SHA-256:** \`${{ steps.validate.outputs.sha256 }}\`"
+            echo "- **Release Page:** ${{ steps.release.outputs.release_url }}"
+            echo "- **Direct Latest APK Download:** ${{ steps.release.outputs.direct_url }}"
+          } >> "$GITHUB_STEP_SUMMARY"
