@@ -8,6 +8,8 @@ import com.example.data.local.PinVerifyResult
 import com.example.data.model.AnnouncementItem
 import com.example.data.model.AppSettings
 import com.example.data.model.AuditLogItem
+import com.example.data.model.ChannelHealthInfo
+import com.example.data.model.ChannelHealthState
 import com.example.data.model.DataSyncStatus
 import com.example.data.model.FavoriteRecord
 import com.example.data.model.FavoriteType
@@ -18,10 +20,14 @@ import com.example.data.model.SportChannel
 import com.example.data.model.VexoraLeagues
 import com.example.data.model.VexoraSection
 import com.example.data.repository.VexoraRepository
+import com.example.data.util.ChannelHealthChecker
 import com.example.data.util.DateTimeHelper
 import com.example.util.NotificationHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,9 +38,13 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 
 data class VexoraUiState(
     val currentSection: VexoraSection = VexoraSection.HOME,
@@ -61,6 +71,10 @@ data class VexoraUiState(
     val adminAuthMessage: String? = null,
     val adminAuthIsError: Boolean = false,
     val isImportingM3u: Boolean = false,
+    val channelHealth: Map<Long, ChannelHealthInfo> = emptyMap(),
+    val isAnalyzingChannels: Boolean = false,
+    val analyzeCheckedCount: Int = 0,
+    val analyzeTotalCount: Int = 0,
 ) {
     val favoriteKeys: Set<String> get() = favorites.map { it.idKey }.toSet()
 
@@ -123,12 +137,16 @@ class VexoraViewModel @JvmOverloads constructor(
     private val _adminAuthMessage = MutableStateFlow<String?>(null)
     private val _adminAuthIsError = MutableStateFlow(false)
     private val _isImportingM3u = MutableStateFlow(false)
+    private val _channelHealth = MutableStateFlow<Map<Long, ChannelHealthInfo>>(emptyMap())
+    private val _isAnalyzingChannels = MutableStateFlow(false)
+    private val _analyzeProgress = MutableStateFlow(0 to 0)
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
     private var autoRefreshJob: Job? = null
     private var adminTimeoutJob: Job? = null
+    private var analyzeChannelsJob: Job? = null
 
     private data class NavState(
         val current: VexoraSection,
@@ -153,6 +171,10 @@ class VexoraViewModel @JvmOverloads constructor(
         val msg: String?,
         val isError: Boolean,
         val importingM3u: Boolean,
+        val channelHealth: Map<Long, ChannelHealthInfo> = emptyMap(),
+        val isAnalyzing: Boolean = false,
+        val checkedCount: Int = 0,
+        val totalCount: Int = 0,
     )
 
     private val navFlow = combine(
@@ -177,6 +199,14 @@ class VexoraViewModel @JvmOverloads constructor(
         st.copy(isLoadingLeague = loadingLeague)
     }
 
+    private val healthFlow = combine(
+        _channelHealth,
+        _isAnalyzingChannels,
+        _analyzeProgress,
+    ) { map, running, prog ->
+        Triple(map, running, prog)
+    }
+
     private val securityFlow = combine(
         _isAdminUnlocked,
         _adminAuthMessage,
@@ -184,6 +214,13 @@ class VexoraViewModel @JvmOverloads constructor(
         _isImportingM3u,
     ) { unlocked, msg, isErr, importing ->
         SecurityState(unlocked, msg, isErr, importing)
+    }.combine(healthFlow) { sec, health ->
+        sec.copy(
+            channelHealth = health.first,
+            isAnalyzing = health.second,
+            checkedCount = health.third.first,
+            totalCount = health.third.second,
+        )
     }
 
     private val dbFlow = combine(
@@ -238,6 +275,10 @@ class VexoraViewModel @JvmOverloads constructor(
             adminAuthMessage = sec.msg,
             adminAuthIsError = sec.isError,
             isImportingM3u = sec.importingM3u,
+            channelHealth = sec.channelHealth,
+            isAnalyzingChannels = sec.isAnalyzing,
+            analyzeCheckedCount = sec.checkedCount,
+            analyzeTotalCount = sec.totalCount,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -573,7 +614,83 @@ class VexoraViewModel @JvmOverloads constructor(
     fun deleteChannel(channel: SportChannel) {
         viewModelScope.launch {
             repository.deleteChannel(channel.id)
+            _channelHealth.update { it - channel.id }
             emitMessage("Canal eliminado")
+        }
+    }
+
+    fun analyzeChannels(targetChannels: List<SportChannel>) {
+        if (targetChannels.isEmpty()) {
+            emitMessage("No hay canales visibles para analizar")
+            return
+        }
+        analyzeChannelsJob?.cancel()
+        val total = targetChannels.size
+        _isAnalyzingChannels.value = true
+        _analyzeProgress.value = 0 to total
+
+        // Reset checked state for target channels to UNKNOWN before batch probes
+        _channelHealth.update { current ->
+            val updated = current.toMutableMap()
+            targetChannels.forEach { ch ->
+                updated[ch.id] = ChannelHealthInfo(state = ChannelHealthState.UNKNOWN)
+            }
+            updated
+        }
+
+        analyzeChannelsJob = viewModelScope.launch {
+            val semaphore = Semaphore(8)
+            val checkedCounter = AtomicInteger(0)
+            val onlineCounter = AtomicInteger(0)
+            val offlineCounter = AtomicInteger(0)
+
+            try {
+                coroutineScope {
+                    targetChannels.map { channel ->
+                        async(Dispatchers.IO) {
+                            semaphore.withPermit {
+                                _channelHealth.update { it + (channel.id to ChannelHealthInfo(state = ChannelHealthState.CHECKING)) }
+                                val result = ChannelHealthChecker.checkStream(channel.streamUrl)
+                                _channelHealth.update { it + (channel.id to result) }
+                                if (result.state == ChannelHealthState.ONLINE) onlineCounter.incrementAndGet()
+                                else offlineCounter.incrementAndGet()
+                                val done = checkedCounter.incrementAndGet()
+                                _analyzeProgress.value = done to total
+                            }
+                        }
+                    }.awaitAll()
+                }
+                emitMessage("Análisis listo: ${onlineCounter.get()} en vivo · ${offlineCounter.get()} caídos")
+            } finally {
+                _isAnalyzingChannels.value = false
+            }
+        }
+    }
+
+    fun stopChannelAnalysis() {
+        analyzeChannelsJob?.cancel()
+        analyzeChannelsJob = null
+        _isAnalyzingChannels.value = false
+        _channelHealth.update { current ->
+            current.mapValues { (_, info) ->
+                if (info.state == ChannelHealthState.CHECKING) ChannelHealthInfo(state = ChannelHealthState.UNKNOWN)
+                else info
+            }
+        }
+        emitMessage("Análisis detenido")
+    }
+
+    fun analyzeSingleChannel(channel: SportChannel) {
+        viewModelScope.launch {
+            _channelHealth.update { it + (channel.id to ChannelHealthInfo(state = ChannelHealthState.CHECKING)) }
+            val result = ChannelHealthChecker.checkStream(channel.streamUrl)
+            _channelHealth.update { it + (channel.id to result) }
+            val label = if (result.state == ChannelHealthState.ONLINE) {
+                "EN VIVO (${result.latencyMs ?: 0} ms)"
+            } else {
+                "CAÍDO" + (result.httpCode?.let { " (HTTP $it)" } ?: "")
+            }
+            emitMessage("${channel.name}: $label")
         }
     }
 

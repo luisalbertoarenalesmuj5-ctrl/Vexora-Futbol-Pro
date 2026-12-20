@@ -70,6 +70,20 @@ data class SportChannel(
     val addedAtMs: Long = System.currentTimeMillis(),
 )
 
+enum class ChannelHealthState {
+    UNKNOWN,
+    CHECKING,
+    ONLINE,
+    OFFLINE,
+}
+
+data class ChannelHealthInfo(
+    val state: ChannelHealthState = ChannelHealthState.UNKNOWN,
+    val latencyMs: Long? = null,
+    val httpCode: Int? = null,
+    val checkedAtMs: Long = 0L,
+)
+
 data class AnnouncementItem(
     val id: Long = 0,
     val title: String,
