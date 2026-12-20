@@ -451,6 +451,7 @@ fun VexoraAppRoot(vm: VexoraViewModel = viewModel()) {
                                 VexoraSection.CHANNELS -> ChannelsScreen(
                                     state = state,
                                     onPlayChannel = vm::openPlayer,
+                                    onSyncSportsChannels = { vm.syncSportsChannels(true) },
                                     onAddManualChannel = { n, u, g, c -> vm.addManualChannel(n, u, g, c) },
                                     onImportM3uUrl = vm::importM3uFromUrl,
                                     onImportM3uUri = vm::importM3uFromUri,

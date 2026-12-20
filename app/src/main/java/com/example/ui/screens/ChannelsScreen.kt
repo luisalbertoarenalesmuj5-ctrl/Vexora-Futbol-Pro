@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.outlined.StarBorder
@@ -83,6 +84,7 @@ import com.example.ui.theme.SlateWhite
 fun ChannelsScreen(
     state: VexoraUiState,
     onPlayChannel: (SportChannel) -> Unit,
+    onSyncSportsChannels: () -> Unit,
     onAddManualChannel: (name: String, url: String, group: String, countryCode: String) -> Unit,
     onImportM3uUrl: (String) -> Unit,
     onImportM3uUri: (android.net.Uri) -> Unit,
@@ -121,12 +123,12 @@ fun ChannelsScreen(
     ) {
         item {
             SectionHeader(
-                title = "Canales deportivos",
-                subtitle = "Reproductor nativo para transmisiones y listas M3U autorizadas",
+                title = "Canales deportivos en vivo",
+                subtitle = "${enabledChannels.size} canales solo de deportes · Fuente IPTV-ORG",
             )
         }
 
-        // Security / Compliance banner
+        // Security / Source banner
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -143,12 +145,12 @@ fun ChannelsScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.VerifiedUser,
-                        contentDescription = "Solo contenido autorizado",
+                        contentDescription = "Solo canales deportivos",
                         tint = NeonGreen,
                         modifier = Modifier.size(24.dp),
                     )
                     Text(
-                        text = "Solo se admiten enlaces y listas M3U/M3U8 autorizados (http/https). Los derechos de transmisión pertenecen a sus respectivos titulares.",
+                        text = "Mostrando únicamente canales deportivos desde iptv-org (sports.m3u). Los demás canales se eliminan al sincronizar.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SlateWhite,
                     )
@@ -156,33 +158,48 @@ fun ChannelsScreen(
             }
         }
 
-        // Action Buttons: Import URL / Pick File / Add Manual
+        // Action Buttons: Sync Sports / Import URL / Pick File / Add Manual
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onSyncSportsChannels,
+                    enabled = !state.isImportingM3u,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = NeonGreen,
+                        contentColor = ObsidianBlack,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("sync_sports_m3u_button"),
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Recargar lista solo deportes (IPTV-ORG)", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
+                    OutlinedButton(
                         onClick = { showM3uDialog = true },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = NeonGreen,
-                            contentColor = ObsidianBlack,
-                        ),
+                        border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.5f)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
                             .testTag("import_m3u_url_button"),
                     ) {
-                        Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Link, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("URL M3U", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        Text("URL M3U", style = MaterialTheme.typography.labelLarge, color = BroadcastWhite, maxLines = 1)
                     }
 
                     OutlinedButton(
                         onClick = { filePicker.launch(arrayOf("*/*")) },
-                        border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, PitchBorder),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -206,7 +223,7 @@ fun ChannelsScreen(
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Agregar canal autorizado manualmente", style = MaterialTheme.typography.labelLarge, color = BroadcastWhite)
+                    Text("Agregar canal deportivo manualmente", style = MaterialTheme.typography.labelLarge, color = BroadcastWhite)
                 }
             }
         }

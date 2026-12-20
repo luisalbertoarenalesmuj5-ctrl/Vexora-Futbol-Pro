@@ -248,7 +248,27 @@ class VexoraViewModel @JvmOverloads constructor(
     init {
         NotificationHelper.ensureChannel(application.applicationContext)
         refreshAllMatches(isManual = false)
+        syncSportsChannels(isManual = false)
         startAutoRefreshObserver()
+    }
+
+    fun syncSportsChannels(isManual: Boolean = true) {
+        viewModelScope.launch {
+            _isImportingM3u.value = true
+            val url = com.example.data.local.SettingsStore.DEFAULT_SPORTS_M3U_URL
+            val result = repository.importM3uFromUrl(
+                rawUrl = url,
+                replaceExisting = true,
+                sportsOnly = true,
+                sourceLabel = "IPTV-ORG Deportes",
+            )
+            _isImportingM3u.value = false
+            result.onSuccess { count ->
+                if (isManual) emitMessage("$count canales deportivos actualizados (lista solo deportes)")
+            }.onFailure {
+                if (isManual) emitMessage(it.message ?: "No se pudo actualizar la lista deportiva")
+            }
+        }
     }
 
     private fun startAutoRefreshObserver() {
@@ -499,10 +519,10 @@ class VexoraViewModel @JvmOverloads constructor(
     fun importM3uFromUrl(url: String) {
         viewModelScope.launch {
             _isImportingM3u.value = true
-            val result = repository.importM3uFromUrl(url)
+            val result = repository.importM3uFromUrl(url, replaceExisting = true, sportsOnly = true)
             _isImportingM3u.value = false
             result.onSuccess { count ->
-                emitMessage("$count canales autorizados importados desde M3U")
+                emitMessage("$count canales deportivos cargados (anteriores eliminados)")
             }.onFailure {
                 emitMessage(it.message ?: "Error al importar la lista M3U")
             }
@@ -520,9 +540,14 @@ class VexoraViewModel @JvmOverloads constructor(
                 }
             }
             textResult.onSuccess { content ->
-                val result = repository.importM3uFromContent(content, "Archivo M3U")
+                val result = repository.importM3uFromContent(
+                    content = content,
+                    sourceLabel = "Archivo M3U Deportes",
+                    replaceExisting = true,
+                    sportsOnly = true,
+                )
                 result.onSuccess { count ->
-                    emitMessage("$count canales cargados desde archivo M3U")
+                    emitMessage("$count canales deportivos cargados (solo deportes)")
                 }.onFailure {
                     emitMessage(it.message ?: "Archivo M3U inválido")
                 }

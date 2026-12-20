@@ -124,6 +124,9 @@ interface ChannelDao {
 
     @Query("DELETE FROM channels WHERE sourceLabel = :sourceLabel")
     suspend fun deleteBySource(sourceLabel: String)
+
+    @Query("DELETE FROM channels")
+    suspend fun deleteAll()
 }
 
 @Dao

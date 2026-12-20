@@ -38,7 +38,7 @@ class SettingsStore(private val context: Context) {
             autoRefreshSeconds = prefs[Keys.AUTO_REFRESH_SEC] ?: 60,
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
             featuredMatchId = prefs[Keys.FEATURED_MATCH_ID],
-            lastM3uUrl = prefs[Keys.LAST_M3U_URL] ?: "",
+            lastM3uUrl = prefs[Keys.LAST_M3U_URL].takeUnless { it.isNullOrBlank() } ?: DEFAULT_SPORTS_M3U_URL,
             hasAdminPin = !prefs[Keys.ADMIN_PIN_HASH].isNullOrBlank(),
         )
     }
@@ -122,9 +122,10 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    private companion object {
-        const val MAX_FAILED_ATTEMPTS = 5
-        const val LOCKOUT_DURATION_MS = 60_000L
+    companion object {
+        const val DEFAULT_SPORTS_M3U_URL = "https://iptv-org.github.io/iptv/categories/sports.m3u"
+        private const val MAX_FAILED_ATTEMPTS = 5
+        private const val LOCKOUT_DURATION_MS = 60_000L
     }
 }
 
