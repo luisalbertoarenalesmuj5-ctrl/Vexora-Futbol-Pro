@@ -204,8 +204,8 @@ fun HomeScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
-                        title = "Canales en vivo",
-                        subtitle = "Solo deportes · IPTV-ORG",
+                        title = "Tigo Sports en vivo",
+                        subtitle = "Señal Ultra Pro anti-cortes",
                         actionLabel = "Ver todos",
                         onActionClick = { onNavigate(VexoraSection.CHANNELS) },
                     )

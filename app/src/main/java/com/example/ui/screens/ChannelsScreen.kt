@@ -159,8 +159,8 @@ fun ChannelsScreen(
     ) {
         item {
             SectionHeader(
-                title = "Canales deportivos en vivo",
-                subtitle = "${enabledChannels.size} canales solo de deportes · Fuente IPTV-ORG",
+                title = "Tigo Sports en vivo",
+                subtitle = "${enabledChannels.size} señales Tigo Sports · Ultra Pro anti-cortes",
             )
         }
 
@@ -181,12 +181,12 @@ fun ChannelsScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.VerifiedUser,
-                        contentDescription = "Solo canales deportivos",
+                        contentDescription = "Solo Tigo Sports",
                         tint = NeonGreen,
                         modifier = Modifier.size(24.dp),
                     )
                     Text(
-                        text = "Mostrando únicamente canales deportivos desde iptv-org (sports.m3u). Los demás canales se eliminan al sincronizar.",
+                        text = "Mostrando exclusivamente señales de Tigo Sports con motor anti-cortes, buffer inteligente y reconexión automática.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SlateWhite,
                     )
@@ -212,7 +212,7 @@ fun ChannelsScreen(
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Recargar lista solo deportes (IPTV-ORG)", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    Text("Recargar señales Tigo Sports (Ultra Pro)", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
 
                 // Live / Down Channel Analyzer Button

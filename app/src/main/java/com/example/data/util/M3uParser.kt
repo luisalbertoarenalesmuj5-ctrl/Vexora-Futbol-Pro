@@ -5,6 +5,7 @@ import com.example.data.model.SportChannel
 object M3uParser {
     private val logoRegex = Regex("""tvg-logo="([^"]*)"""")
     private val groupRegex = Regex("""group-title="([^"]*)"""")
+    private val tvgIdRegex = Regex("""tvg-id="([^"]*)"""")
     private const val MAX_ENTRIES = 800
 
     private val sportsKeywords = listOf(
@@ -21,14 +22,23 @@ object M3uParser {
         "conmebol", "concacaf", "fifa", "copa", "torneo",
     )
 
+    private val tigoSportsTokens = listOf(
+        "tigo sport",
+        "tigosport",
+        "tigo_sport",
+        "tigo-sport",
+    )
+
     /**
      * Parses standard #EXTINF M3U/M3U8 playlists containing authorized http/https streams.
-     * When [sportsOnly] is true, filters out non-sports channels strictly.
+     * When [tigoSportsOnly] is true, scans the full playlist and returns strictly Tigo Sports feeds.
+     * When [sportsOnly] is true (and [tigoSportsOnly] is false), filters out non-sports channels.
      */
     fun parse(
         content: String,
-        sourceLabel: String = "Lista M3U Deportes",
+        sourceLabel: String = "Tigo Sports · Ultra Pro",
         sportsOnly: Boolean = true,
+        tigoSportsOnly: Boolean = false,
     ): List<SportChannel> {
         val lines = content.lineSequence()
             .map { it.trim() }
@@ -39,13 +49,15 @@ object M3uParser {
         var pendingName: String? = null
         var pendingLogo: String? = null
         var pendingGroup: String = "Deportes"
+        var pendingTvgId: String = ""
 
         for (line in lines) {
-            if (channels.size >= MAX_ENTRIES) break
+            if (!tigoSportsOnly && channels.size >= MAX_ENTRIES) break
             when {
                 line.startsWith("#EXTINF", ignoreCase = true) -> {
                     pendingLogo = logoRegex.find(line)?.groupValues?.getOrNull(1)
                         ?.takeIf { SecurityHelper.isValidStreamUrl(it) }
+                    pendingTvgId = tvgIdRegex.find(line)?.groupValues?.getOrNull(1).orEmpty()
                     pendingGroup = groupRegex.find(line)?.groupValues?.getOrNull(1)
                         ?.let { SecurityHelper.sanitizeText(it, 40) }
                         ?.takeIf { it.isNotBlank() }
@@ -54,7 +66,7 @@ object M3uParser {
                     pendingName = if (commaIndex >= 0 && commaIndex + 1 < line.length) {
                         SecurityHelper.sanitizeText(line.substring(commaIndex + 1), 80)
                     } else {
-                        "Canal Deportivo"
+                        "Tigo Sports"
                     }
                 }
 
@@ -63,15 +75,19 @@ object M3uParser {
                 SecurityHelper.isValidStreamUrl(line) -> {
                     val channelName = pendingName?.takeIf { it.isNotBlank() }
                         ?: "Canal Deportivo ${channels.size + 1}"
-                    val isSports = !sportsOnly || isSportsChannel(channelName, pendingGroup, line)
-                    if (isSports) {
+                    val keep = when {
+                        tigoSportsOnly -> isTigoSportsChannel(channelName, pendingGroup, pendingTvgId, line)
+                        sportsOnly -> isSportsChannel(channelName, pendingGroup, line)
+                        else -> true
+                    }
+                    if (keep) {
                         channels += SportChannel(
                             name = channelName,
                             streamUrl = line,
-                            groupTitle = pendingGroup,
+                            groupTitle = if (tigoSportsOnly) "Tigo Sports" else pendingGroup,
                             logoUrl = pendingLogo,
-                            countryCode = inferCountryCode(channelName, pendingGroup),
-                            isVerified = sourceLabel.contains("IPTV-ORG", ignoreCase = true),
+                            countryCode = inferCountryCode(channelName, pendingGroup, pendingTvgId),
+                            isVerified = tigoSportsOnly || sourceLabel.contains("IPTV-ORG", ignoreCase = true),
                             isEnabled = true,
                             sourceLabel = sourceLabel,
                         )
@@ -79,10 +95,24 @@ object M3uParser {
                     pendingName = null
                     pendingLogo = null
                     pendingGroup = "Deportes"
+                    pendingTvgId = ""
                 }
             }
         }
-        return channels.distinctBy { it.streamUrl }
+
+        // Prioritize HTTPS and HD feeds first for maximum stability
+        return channels
+            .distinctBy { it.streamUrl }
+            .sortedWith(
+                compareByDescending<SportChannel> { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                    .thenByDescending { it.name.contains("HD", ignoreCase = true) || it.name.contains("1080", ignoreCase = true) }
+                    .thenBy { it.name.lowercase() },
+            )
+    }
+
+    private fun isTigoSportsChannel(name: String, group: String, tvgId: String, url: String): Boolean {
+        val text = "$name $group $tvgId $url".lowercase()
+        return tigoSportsTokens.any { it in text }
     }
 
     private fun isSportsChannel(name: String, group: String, url: String): Boolean {
@@ -90,16 +120,25 @@ object M3uParser {
         return sportsKeywords.any { it in text } || group.equals("sports", ignoreCase = true)
     }
 
-    private fun inferCountryCode(name: String, group: String): String {
-        val text = "$name $group".lowercase()
+    private fun inferCountryCode(name: String, group: String, tvgId: String): String {
+        val idLower = tvgId.lowercase()
+        val text = "$name $group $tvgId".lowercase()
         return when {
+            idLower.endsWith(".bo") || "bolivia" in text -> "BO"
+            idLower.endsWith(".py") || "paraguay" in text -> "PY"
+            idLower.endsWith(".gt") || "guatemala" in text -> "GT"
+            idLower.endsWith(".sv") || "el salvador" in text || "salvador" in text -> "SV"
+            idLower.endsWith(".cr") || "costa rica" in text -> "CR"
+            idLower.endsWith(".hn") || "honduras" in text -> "HN"
+            idLower.endsWith(".pa") || "panama" in text || "panamá" in text -> "PA"
+            idLower.endsWith(".ni") || "nicaragua" in text -> "NI"
+            idLower.endsWith(".co") || "colombia" in text -> "CO"
             "argentina" in text || "tyc" in text -> "AR"
             "mexico" in text || "méxico" in text || "tudn" in text || "azteca" in text -> "MX"
             "ecuador" in text -> "EC"
             "chile" in text -> "CL"
             "españa" in text || "espana" in text || "spain" in text || "movistar" in text -> "ES"
             "uruguay" in text || "vtv" in text -> "UY"
-            "bolivia" in text -> "BO"
             "peru" in text || "perú" in text -> "PE"
             "champions" in text || "uefa" in text || "europa" in text -> "UCL"
             else -> "INT"

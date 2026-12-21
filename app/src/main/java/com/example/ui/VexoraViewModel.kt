@@ -301,13 +301,14 @@ class VexoraViewModel @JvmOverloads constructor(
                 rawUrl = url,
                 replaceExisting = true,
                 sportsOnly = true,
-                sourceLabel = "IPTV-ORG Deportes",
+                tigoSportsOnly = true,
+                sourceLabel = "Tigo Sports · Ultra Pro",
             )
             _isImportingM3u.value = false
             result.onSuccess { count ->
-                if (isManual) emitMessage("$count canales deportivos actualizados (lista solo deportes)")
+                if (isManual) emitMessage("$count señales de Tigo Sports actualizadas (Ultra Pro)")
             }.onFailure {
-                if (isManual) emitMessage(it.message ?: "No se pudo actualizar la lista deportiva")
+                if (isManual) emitMessage(it.message ?: "No se pudieron cargar las señales de Tigo Sports")
             }
         }
     }

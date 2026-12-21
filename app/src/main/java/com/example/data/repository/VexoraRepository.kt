@@ -302,7 +302,8 @@ class VexoraRepository(private val context: Context) {
         rawUrl: String,
         replaceExisting: Boolean = true,
         sportsOnly: Boolean = true,
-        sourceLabel: String = "IPTV-ORG Deportes",
+        tigoSportsOnly: Boolean = true,
+        sourceLabel: String = "Tigo Sports · Ultra Pro",
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmed = rawUrl.trim()
@@ -311,7 +312,7 @@ class VexoraRepository(private val context: Context) {
             }
             val request = Request.Builder()
                 .url(trimmed)
-                .header("User-Agent", "VexoraFutbolPro/1.0")
+                .header("User-Agent", "VexoraFutbolPro/2.0 (Android)")
                 .build()
             okHttpClient.newCall(request).execute().use { response ->
                 require(response.isSuccessful) { "No se pudo descargar la lista (HTTP ${response.code})." }
@@ -321,17 +322,26 @@ class VexoraRepository(private val context: Context) {
                 val text = body.string()
                 require(text.length <= MAX_M3U_BYTES) { "La lista M3U supera el límite seguro de 5 MB." }
                 val isOfficialSports = trimmed.contains("iptv-org.github.io/iptv/categories/sports", ignoreCase = true)
-                val label = if (isOfficialSports) "IPTV-ORG Deportes" else sourceLabel
-                val parsed = M3uParser.parse(text, sourceLabel = label, sportsOnly = if (isOfficialSports) false else sportsOnly)
-                require(parsed.isNotEmpty()) { "No se encontraron canales deportivos válidos en la lista M3U." }
+                val filterTigoOnly = tigoSportsOnly || isOfficialSports
+                val label = if (filterTigoOnly) "Tigo Sports · Ultra Pro" else sourceLabel
+                val parsed = M3uParser.parse(
+                    content = text,
+                    sourceLabel = label,
+                    sportsOnly = sportsOnly,
+                    tigoSportsOnly = filterTigoOnly,
+                )
+                require(parsed.isNotEmpty()) {
+                    if (filterTigoOnly) "No se encontraron señales de Tigo Sports en la lista."
+                    else "No se encontraron canales deportivos válidos en la lista M3U."
+                }
                 if (replaceExisting) {
                     db.channelDao().deleteAll()
                 }
                 db.channelDao().insertAll(parsed.map { it.toEntity() })
                 settingsStore.setLastM3uUrl(trimmed)
                 logAdminAction(
-                    "IMPORT_M3U_SPORTS",
-                    "${parsed.size} canales deportivos cargados (anteriores reemplazados)",
+                    "IMPORT_TIGO_SPORTS",
+                    "${parsed.size} señales de Tigo Sports cargadas (resto eliminado)",
                 )
                 parsed.size
             }
@@ -340,20 +350,26 @@ class VexoraRepository(private val context: Context) {
 
     suspend fun importM3uFromContent(
         content: String,
-        sourceLabel: String = "Archivo M3U Deportes",
+        sourceLabel: String = "Tigo Sports · Archivo",
         replaceExisting: Boolean = true,
         sportsOnly: Boolean = true,
+        tigoSportsOnly: Boolean = false,
     ): Result<Int> =
         withContext(Dispatchers.IO) {
             runCatching {
                 require(content.length <= MAX_M3U_BYTES) { "El archivo supera el límite seguro de 5 MB." }
-                val parsed = M3uParser.parse(content, sourceLabel = sourceLabel, sportsOnly = sportsOnly)
+                val parsed = M3uParser.parse(
+                    content = content,
+                    sourceLabel = sourceLabel,
+                    sportsOnly = sportsOnly,
+                    tigoSportsOnly = tigoSportsOnly,
+                )
                 require(parsed.isNotEmpty()) { "No se encontraron canales deportivos válidos (#EXTINF + URL http/https)." }
                 if (replaceExisting) {
                     db.channelDao().deleteAll()
                 }
                 db.channelDao().insertAll(parsed.map { it.toEntity() })
-                logAdminAction("IMPORT_M3U_FILE", "${parsed.size} canales deportivos cargados ($sourceLabel)")
+                logAdminAction("IMPORT_M3U_FILE", "${parsed.size} canales cargados ($sourceLabel)")
                 parsed.size
             }
         }
