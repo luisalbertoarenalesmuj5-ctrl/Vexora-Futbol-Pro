@@ -300,10 +300,10 @@ class VexoraRepository(private val context: Context) {
 
     suspend fun importM3uFromUrl(
         rawUrl: String,
-        replaceExisting: Boolean = true,
+        replaceExisting: Boolean = false,
         sportsOnly: Boolean = true,
-        tigoSportsOnly: Boolean = true,
-        sourceLabel: String = "Tigo Sports · Ultra Pro",
+        tigoSportsOnly: Boolean = false,
+        sourceLabel: String = "Deportes M3U",
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmed = rawUrl.trim()
@@ -322,26 +322,31 @@ class VexoraRepository(private val context: Context) {
                 val text = body.string()
                 require(text.length <= MAX_M3U_BYTES) { "La lista M3U supera el límite seguro de 5 MB." }
                 val isOfficialSports = trimmed.contains("iptv-org.github.io/iptv/categories/sports", ignoreCase = true)
-                val filterTigoOnly = tigoSportsOnly || isOfficialSports
-                val label = if (filterTigoOnly) "Tigo Sports · Ultra Pro" else sourceLabel
+                val label = when {
+                    tigoSportsOnly -> "Tigo Sports · Ultra Pro"
+                    isOfficialSports -> "IPTV-ORG Deportes"
+                    else -> sourceLabel
+                }
                 val parsed = M3uParser.parse(
                     content = text,
                     sourceLabel = label,
-                    sportsOnly = sportsOnly,
-                    tigoSportsOnly = filterTigoOnly,
+                    sportsOnly = if (isOfficialSports && !tigoSportsOnly) false else sportsOnly,
+                    tigoSportsOnly = tigoSportsOnly,
                 )
                 require(parsed.isNotEmpty()) {
-                    if (filterTigoOnly) "No se encontraron señales de Tigo Sports en la lista."
+                    if (tigoSportsOnly) "No se encontraron señales de Tigo Sports en la lista."
                     else "No se encontraron canales deportivos válidos en la lista M3U."
                 }
                 if (replaceExisting) {
                     db.channelDao().deleteAll()
                 }
                 db.channelDao().insertAll(parsed.map { it.toEntity() })
-                settingsStore.setLastM3uUrl(trimmed)
+                if (!isOfficialSports) {
+                    settingsStore.setLastM3uUrl(trimmed)
+                }
                 logAdminAction(
-                    "IMPORT_TIGO_SPORTS",
-                    "${parsed.size} señales de Tigo Sports cargadas (resto eliminado)",
+                    if (tigoSportsOnly) "IMPORT_TIGO_SPORTS" else "IMPORT_M3U_SPORTS",
+                    "${parsed.size} canales cargados ($label)",
                 )
                 parsed.size
             }

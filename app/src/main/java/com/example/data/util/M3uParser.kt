@@ -100,11 +100,15 @@ object M3uParser {
             }
         }
 
-        // Prioritize HTTPS and HD feeds first for maximum stability
+        // Prioritize Tigo Sports Guatemala / Central America, HTTPS, and HD feeds first
+        val priorityCountries = setOf("GT", "SV", "HN", "CR", "PA", "NI")
         return channels
             .distinctBy { it.streamUrl }
             .sortedWith(
-                compareByDescending<SportChannel> { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                compareByDescending<SportChannel> { it.name.contains("tigo sport", ignoreCase = true) }
+                    .thenByDescending { it.countryCode == "GT" || it.name.contains("guatemala", ignoreCase = true) || it.name.contains("central", ignoreCase = true) }
+                    .thenByDescending { it.countryCode in priorityCountries }
+                    .thenByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
                     .thenByDescending { it.name.contains("HD", ignoreCase = true) || it.name.contains("1080", ignoreCase = true) }
                     .thenBy { it.name.lowercase() },
             )

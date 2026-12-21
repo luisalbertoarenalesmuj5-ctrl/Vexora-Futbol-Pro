@@ -306,9 +306,29 @@ class VexoraViewModel @JvmOverloads constructor(
             )
             _isImportingM3u.value = false
             result.onSuccess { count ->
-                if (isManual) emitMessage("$count señales de Tigo Sports actualizadas (Ultra Pro)")
+                if (isManual) emitMessage("$count señales Tigo Sports (GT / Central primero)")
             }.onFailure {
                 if (isManual) emitMessage(it.message ?: "No se pudieron cargar las señales de Tigo Sports")
+            }
+        }
+    }
+
+    fun syncAllSportsChannels() {
+        viewModelScope.launch {
+            _isImportingM3u.value = true
+            val url = com.example.data.local.SettingsStore.DEFAULT_SPORTS_M3U_URL
+            val result = repository.importM3uFromUrl(
+                rawUrl = url,
+                replaceExisting = false,
+                sportsOnly = true,
+                tigoSportsOnly = false,
+                sourceLabel = "IPTV-ORG Deportes",
+            )
+            _isImportingM3u.value = false
+            result.onSuccess { count ->
+                emitMessage("$count canales deportivos añadidos (Tigo Sports primero)")
+            }.onFailure {
+                emitMessage(it.message ?: "No se pudo cargar la lista de deportes")
             }
         }
     }
@@ -561,10 +581,16 @@ class VexoraViewModel @JvmOverloads constructor(
     fun importM3uFromUrl(url: String) {
         viewModelScope.launch {
             _isImportingM3u.value = true
-            val result = repository.importM3uFromUrl(url, replaceExisting = true, sportsOnly = true)
+            val result = repository.importM3uFromUrl(
+                rawUrl = url,
+                replaceExisting = false,
+                sportsOnly = true,
+                tigoSportsOnly = false,
+                sourceLabel = "URL M3U Deportes",
+            )
             _isImportingM3u.value = false
             result.onSuccess { count ->
-                emitMessage("$count canales deportivos cargados (anteriores eliminados)")
+                emitMessage("$count canales deportivos añadidos (sin borrar los otros)")
             }.onFailure {
                 emitMessage(it.message ?: "Error al importar la lista M3U")
             }
@@ -585,11 +611,12 @@ class VexoraViewModel @JvmOverloads constructor(
                 val result = repository.importM3uFromContent(
                     content = content,
                     sourceLabel = "Archivo M3U Deportes",
-                    replaceExisting = true,
+                    replaceExisting = false,
                     sportsOnly = true,
+                    tigoSportsOnly = false,
                 )
                 result.onSuccess { count ->
-                    emitMessage("$count canales deportivos cargados (solo deportes)")
+                    emitMessage("$count canales deportivos añadidos (solo deportes)")
                 }.onFailure {
                     emitMessage(it.message ?: "Archivo M3U inválido")
                 }
