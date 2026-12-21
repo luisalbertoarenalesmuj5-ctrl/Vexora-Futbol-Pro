@@ -298,6 +298,80 @@ class VexoraRepository(private val context: Context) {
         )
     }
 
+    data class TigoSyncSummary(val totalCount: Int, val guatemalaCount: Int, val foxCentralCount: Int)
+
+    /**
+     * Queries public iptv-org directories (Guatemala + Sports + Latin America)
+     * so any available TigoSports.gt / Tigo Sports / FOX Central feed is found and ranked GT-first.
+     */
+    suspend fun syncTigoSportsFromPublicDirectories(): Result<TigoSyncSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val sources = listOf(
+                com.example.data.local.SettingsStore.DEFAULT_GT_M3U_URL to "Tigo Sports GT · Ultra Pro",
+                com.example.data.local.SettingsStore.DEFAULT_MX_M3U_URL to "FOX Central · Ultra Pro",
+                com.example.data.local.SettingsStore.DEFAULT_SPORTS_M3U_URL to "Tigo Sports · Ultra Pro",
+                com.example.data.local.SettingsStore.DEFAULT_LATAM_M3U_URL to "FOX Central · Ultra Pro",
+            )
+            val collected = mutableListOf<SportChannel>()
+            sources.forEach { (url, defaultLabel) ->
+                runCatching {
+                    val request = Request.Builder()
+                        .url(url)
+                        .header("User-Agent", "VexoraFutbolPro/2.0 (Android)")
+                        .build()
+                    okHttpClient.newCall(request).execute().use { response ->
+                        if (response.isSuccessful) {
+                            val text = response.body?.string().orEmpty()
+                            if (text.isNotEmpty() && text.length <= MAX_M3U_BYTES) {
+                                val parsed = M3uParser.parse(
+                                    content = text,
+                                    sourceLabel = defaultLabel,
+                                    sportsOnly = true,
+                                    tigoSportsOnly = true,
+                                )
+                                collected += parsed
+                            }
+                        }
+                    }
+                }
+            }
+
+            val priorityCountries = setOf("GT", "SV", "HN", "CR", "PA", "NI")
+            val merged = collected
+                .distinctBy { it.streamUrl }
+                .map { ch ->
+                    when {
+                        ch.groupTitle == "FOX Central" -> ch
+                        ch.countryCode == "GT" || ch.name.contains("guatemala", ignoreCase = true) ->
+                            ch.copy(sourceLabel = "Tigo Sports GT · Ultra Pro")
+                        else -> ch
+                    }
+                }
+                .sortedWith(
+                    compareByDescending<SportChannel> { it.countryCode == "GT" || it.name.contains("guatemala", ignoreCase = true) }
+                        .thenByDescending { it.groupTitle == "Tigo Sports" || it.groupTitle == "FOX Central" }
+                        .thenByDescending { it.countryCode in priorityCountries }
+                        .thenByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                        .thenByDescending { it.name.contains("HD", ignoreCase = true) || it.name.contains("1080", ignoreCase = true) }
+                        .thenBy { it.name.lowercase() },
+                )
+
+            require(merged.isNotEmpty()) {
+                "No se encontraron señales públicas de Tigo Sports ni FOX Central en iptv-org en este momento."
+            }
+
+            db.channelDao().deleteAll()
+            db.channelDao().insertAll(merged.map { it.toEntity() })
+            val gtCount = merged.count { it.countryCode == "GT" || it.name.contains("guatemala", ignoreCase = true) }
+            val foxCount = merged.count { it.groupTitle == "FOX Central" }
+            logAdminAction(
+                "SYNC_TIGO_FOX",
+                "${merged.size} señales (${gtCount} GT, ${foxCount} FOX Central)",
+            )
+            TigoSyncSummary(totalCount = merged.size, guatemalaCount = gtCount, foxCentralCount = foxCount)
+        }
+    }
+
     suspend fun importM3uFromUrl(
         rawUrl: String,
         replaceExisting: Boolean = false,

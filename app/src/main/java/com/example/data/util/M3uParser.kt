@@ -29,9 +29,23 @@ object M3uParser {
         "tigo-sport",
     )
 
+    private val foxCentralTokens = listOf(
+        "fox central",
+        "foxcentral",
+        "fox_central",
+        "fox-central",
+        "fox sports central",
+        "foxsportscentral",
+        "fox central america",
+        "fox latin america",
+        "foxlatinamerica",
+        "fox latin",
+        "foxlatin",
+    )
+
     /**
      * Parses standard #EXTINF M3U/M3U8 playlists containing authorized http/https streams.
-     * When [tigoSportsOnly] is true, scans the full playlist and returns strictly Tigo Sports feeds.
+     * When [tigoSportsOnly] is true, scans the full playlist and returns Tigo Sports and FOX Central feeds.
      * When [sportsOnly] is true (and [tigoSportsOnly] is false), filters out non-sports channels.
      */
     fun parse(
@@ -75,21 +89,33 @@ object M3uParser {
                 SecurityHelper.isValidStreamUrl(line) -> {
                     val channelName = pendingName?.takeIf { it.isNotBlank() }
                         ?: "Canal Deportivo ${channels.size + 1}"
+                    val isTigo = isTigoSportsChannel(channelName, pendingGroup, pendingTvgId, line)
+                    val isFoxCentral = isFoxCentralChannel(channelName, pendingGroup, pendingTvgId, line)
                     val keep = when {
-                        tigoSportsOnly -> isTigoSportsChannel(channelName, pendingGroup, pendingTvgId, line)
-                        sportsOnly -> isSportsChannel(channelName, pendingGroup, line)
+                        tigoSportsOnly -> isTigo || isFoxCentral
+                        sportsOnly -> isSportsChannel(channelName, pendingGroup, line) || isFoxCentral
                         else -> true
                     }
                     if (keep) {
+                        val resolvedGroup = when {
+                            isFoxCentral -> "FOX Central"
+                            isTigo -> "Tigo Sports"
+                            else -> pendingGroup
+                        }
+                        val resolvedSource = when {
+                            isFoxCentral -> "FOX Central · Ultra Pro"
+                            tigoSportsOnly -> sourceLabel
+                            else -> sourceLabel
+                        }
                         channels += SportChannel(
                             name = channelName,
                             streamUrl = line,
-                            groupTitle = if (tigoSportsOnly) "Tigo Sports" else pendingGroup,
+                            groupTitle = resolvedGroup,
                             logoUrl = pendingLogo,
                             countryCode = inferCountryCode(channelName, pendingGroup, pendingTvgId),
-                            isVerified = tigoSportsOnly || sourceLabel.contains("IPTV-ORG", ignoreCase = true),
+                            isVerified = tigoSportsOnly || isFoxCentral || sourceLabel.contains("IPTV-ORG", ignoreCase = true),
                             isEnabled = true,
-                            sourceLabel = sourceLabel,
+                            sourceLabel = resolvedSource,
                         )
                     }
                     pendingName = null
@@ -100,12 +126,12 @@ object M3uParser {
             }
         }
 
-        // Prioritize Tigo Sports Guatemala / Central America, HTTPS, and HD feeds first
+        // Prioritize Tigo Sports & FOX Central Guatemala / Central America, HTTPS, and HD feeds first
         val priorityCountries = setOf("GT", "SV", "HN", "CR", "PA", "NI")
         return channels
             .distinctBy { it.streamUrl }
             .sortedWith(
-                compareByDescending<SportChannel> { it.name.contains("tigo sport", ignoreCase = true) }
+                compareByDescending<SportChannel> { it.groupTitle == "Tigo Sports" || it.groupTitle == "FOX Central" }
                     .thenByDescending { it.countryCode == "GT" || it.name.contains("guatemala", ignoreCase = true) || it.name.contains("central", ignoreCase = true) }
                     .thenByDescending { it.countryCode in priorityCountries }
                     .thenByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
@@ -117,6 +143,11 @@ object M3uParser {
     private fun isTigoSportsChannel(name: String, group: String, tvgId: String, url: String): Boolean {
         val text = "$name $group $tvgId $url".lowercase()
         return tigoSportsTokens.any { it in text }
+    }
+
+    private fun isFoxCentralChannel(name: String, group: String, tvgId: String, url: String): Boolean {
+        val text = "$name $group $tvgId $url".lowercase()
+        return foxCentralTokens.any { it in text }
     }
 
     private fun isSportsChannel(name: String, group: String, url: String): Boolean {

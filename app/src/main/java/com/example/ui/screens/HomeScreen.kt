@@ -204,7 +204,7 @@ fun HomeScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
-                        title = "Tigo Sports en vivo",
+                        title = "Tigo Sports y FOX Central",
                         subtitle = "Señal Ultra Pro anti-cortes",
                         actionLabel = "Ver todos",
                         onActionClick = { onNavigate(VexoraSection.CHANNELS) },

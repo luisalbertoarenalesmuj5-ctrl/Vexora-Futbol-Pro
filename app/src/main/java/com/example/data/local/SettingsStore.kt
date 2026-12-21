@@ -124,6 +124,9 @@ class SettingsStore(private val context: Context) {
 
     companion object {
         const val DEFAULT_SPORTS_M3U_URL = "https://iptv-org.github.io/iptv/categories/sports.m3u"
+        const val DEFAULT_GT_M3U_URL = "https://iptv-org.github.io/iptv/countries/gt.m3u"
+        const val DEFAULT_MX_M3U_URL = "https://iptv-org.github.io/iptv/countries/mx.m3u"
+        const val DEFAULT_LATAM_M3U_URL = "https://iptv-org.github.io/iptv/regions/latam.m3u"
         private const val MAX_FAILED_ATTEMPTS = 5
         private const val LOCKOUT_DURATION_MS = 60_000L
     }

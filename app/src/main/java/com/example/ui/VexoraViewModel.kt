@@ -296,19 +296,14 @@ class VexoraViewModel @JvmOverloads constructor(
     fun syncSportsChannels(isManual: Boolean = true) {
         viewModelScope.launch {
             _isImportingM3u.value = true
-            val url = com.example.data.local.SettingsStore.DEFAULT_SPORTS_M3U_URL
-            val result = repository.importM3uFromUrl(
-                rawUrl = url,
-                replaceExisting = true,
-                sportsOnly = true,
-                tigoSportsOnly = true,
-                sourceLabel = "Tigo Sports · Ultra Pro",
-            )
+            val result = repository.syncTigoSportsFromPublicDirectories()
             _isImportingM3u.value = false
-            result.onSuccess { count ->
-                if (isManual) emitMessage("$count señales Tigo Sports (GT / Central primero)")
+            result.onSuccess { summary ->
+                if (isManual) {
+                    emitMessage("${summary.totalCount} señales (${summary.guatemalaCount} GT · ${summary.foxCentralCount} FOX Central)")
+                }
             }.onFailure {
-                if (isManual) emitMessage(it.message ?: "No se pudieron cargar las señales de Tigo Sports")
+                if (isManual) emitMessage(it.message ?: "No se encontraron señales de Tigo Sports ni FOX Central")
             }
         }
     }

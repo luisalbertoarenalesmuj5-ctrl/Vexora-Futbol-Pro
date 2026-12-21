@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.PlayArrow
@@ -106,13 +105,11 @@ fun ChannelsScreen(
     onStopAnalyzeChannels: () -> Unit,
     onAnalyzeSingleChannel: (SportChannel) -> Unit,
     onAddManualChannel: (name: String, url: String, group: String, countryCode: String) -> Unit,
-    onImportM3uUrl: (String) -> Unit,
     onImportM3uUri: (android.net.Uri) -> Unit,
     onToggleFavorite: (SportChannel) -> Unit,
     onDeleteChannel: (SportChannel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showM3uDialog by remember { mutableStateOf(false) }
     var showManualDialog by remember { mutableStateOf(false) }
     var selectedGroup by remember { mutableStateOf<String?>(null) }
     var healthFilter by remember { mutableStateOf(HealthFilter.ALL) }
@@ -163,8 +160,8 @@ fun ChannelsScreen(
     ) {
         item {
             SectionHeader(
-                title = "Tigo Sports en vivo",
-                subtitle = "${enabledChannels.size} señales Tigo Sports · Ultra Pro anti-cortes",
+                title = "Tigo Sports + FOX Central",
+                subtitle = "${enabledChannels.size} señales · Motor Ultra Pro anti-cortes",
             )
         }
 
@@ -185,12 +182,12 @@ fun ChannelsScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.VerifiedUser,
-                        contentDescription = "Solo Tigo Sports",
+                        contentDescription = "Tigo Sports y FOX Central",
                         tint = NeonGreen,
                         modifier = Modifier.size(24.dp),
                     )
                     Text(
-                        text = "Mostrando exclusivamente señales de Tigo Sports con motor anti-cortes, buffer inteligente y reconexión automática.",
+                        text = "Mostrando señales de Tigo Sports (Guatemala primero) y FOX Central desde iptv-org con motor anti-cortes.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SlateWhite,
                     )
@@ -220,7 +217,7 @@ fun ChannelsScreen(
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Solo Tigo Sports", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        Text("Tigo + FOX Central", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
 
                     OutlinedButton(
@@ -356,20 +353,6 @@ fun ChannelsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     OutlinedButton(
-                        onClick = { showM3uDialog = true },
-                        border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.6f)),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("import_m3u_url_button"),
-                    ) {
-                        Icon(Icons.Filled.Link, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("URL M3U", style = MaterialTheme.typography.labelLarge, color = BroadcastWhite, maxLines = 1)
-                    }
-
-                    OutlinedButton(
                         onClick = { filePicker.launch(arrayOf("*/*")) },
                         border = BorderStroke(1.dp, PitchBorder),
                         shape = RoundedCornerShape(12.dp),
@@ -378,9 +361,9 @@ fun ChannelsScreen(
                             .height(48.dp)
                             .testTag("import_m3u_file_button"),
                     ) {
-                        Icon(Icons.Filled.FolderOpen, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Archivo", style = MaterialTheme.typography.labelLarge, color = BroadcastWhite, maxLines = 1)
+                        Icon(Icons.Filled.FolderOpen, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Archivo M3U", style = MaterialTheme.typography.labelLarge, color = BroadcastWhite, maxLines = 1)
                     }
 
                     OutlinedButton(
@@ -392,9 +375,9 @@ fun ChannelsScreen(
                             .height(48.dp)
                             .testTag("add_manual_channel_button"),
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Manual", style = MaterialTheme.typography.labelLarge, color = BroadcastWhite, maxLines = 1)
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Agregar canal", style = MaterialTheme.typography.labelLarge, color = BroadcastWhite, maxLines = 1)
                     }
                 }
             }
@@ -485,17 +468,6 @@ fun ChannelsScreen(
         }
 
         item { Spacer(Modifier.height(16.dp)) }
-    }
-
-    if (showM3uDialog) {
-        ImportM3uDialog(
-            initialUrl = state.settings.lastM3uUrl,
-            onDismiss = { showM3uDialog = false },
-            onConfirm = { url ->
-                showM3uDialog = false
-                onImportM3uUrl(url)
-            },
-        )
     }
 
     if (showManualDialog) {
@@ -769,54 +741,6 @@ private fun ChannelHealthBadge(
 }
 
 private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
-
-@Composable
-private fun ImportM3uDialog(
-    initialUrl: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    var url by remember { mutableStateOf(initialUrl) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CarbonSurface,
-        title = {
-            Text("Agregar URL M3U (solo deportes)", style = MaterialTheme.typography.titleLarge, color = BroadcastWhite)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Pega cualquier enlace IPTV M3U/M3U8. Solo se importarán canales de deportes y NO borrará tus señales actuales de Tigo Sports.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MutedAsh,
-                )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text("URL de lista M3U") },
-                    placeholder = { Text("https://ejemplo.com/lista.m3u") },
-                    singleLine = true,
-                    colors = vexoraTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(url) },
-                enabled = url.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = NeonGreen, contentColor = ObsidianBlack),
-            ) {
-                Text("Agregar deportes", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancelar", color = SlateWhite)
-            }
-        },
-    )
-}
 
 @Composable
 private fun AddChannelDialog(

@@ -464,7 +464,6 @@ fun VexoraAppRoot(vm: VexoraViewModel = viewModel()) {
                                     onStopAnalyzeChannels = vm::stopChannelAnalysis,
                                     onAnalyzeSingleChannel = vm::analyzeSingleChannel,
                                     onAddManualChannel = { n, u, g, c -> vm.addManualChannel(n, u, g, c) },
-                                    onImportM3uUrl = vm::importM3uFromUrl,
                                     onImportM3uUri = vm::importM3uFromUri,
                                     onToggleFavorite = vm::toggleChannelFavorite,
                                     onDeleteChannel = vm::deleteChannel,

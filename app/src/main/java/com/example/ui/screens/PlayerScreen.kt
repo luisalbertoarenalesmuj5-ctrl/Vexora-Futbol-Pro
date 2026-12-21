@@ -737,7 +737,7 @@ fun PlayerScreen(
                 if (otherChannels.isNotEmpty()) {
                     item {
                         SectionHeader(
-                            title = "Señales de respaldo Tigo Sports",
+                            title = "Señales de respaldo (Tigo / FOX)",
                             subtitle = "Cambia al instante si una señal baja",
                         )
                     }
